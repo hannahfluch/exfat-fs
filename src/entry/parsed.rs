@@ -32,12 +32,8 @@ impl ParsedFileEntry {
             return Err(FileParserError::NoFileName);
         }
 
-        // parse stream extension entry afterward
-        let stream_extension = reader.read()?;
-
-        let stream_extension_entry = if let DirEntry::StreamExtension(stream_extension_entry) =
-            stream_extension
-        {
+        let stream_extension_entry =
+            if let Some(DirEntry::StreamExtension(stream_extension_entry)) = reader.read()? {
             if !stream_extension_entry.valid()
                 || file_entry.file_attributes.is_directory()
                     && stream_extension_entry.valid_data_length != stream_extension_entry.data_len
@@ -54,9 +50,7 @@ impl ParsedFileEntry {
         let mut names = Vec::with_capacity(name_count as usize);
 
         for _ in 0..name_count {
-            // parse file name entry
-            let file_name = reader.read()?;
-            if let DirEntry::FileName(file_name_entry) = file_name {
+            if let Some(DirEntry::FileName(file_name_entry)) = reader.read()? {
                 names.push(file_name_entry);
             } else {
                 return Err(FileParserError::NoFileName);
