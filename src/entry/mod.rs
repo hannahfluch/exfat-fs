@@ -297,7 +297,7 @@ impl StreamExtensionEntry {
 
 impl ClusterAllocation for StreamExtensionEntry {
     fn valid(&self) -> bool {
-        !(self.first_cluster == 0 && self.data_len != 0 || self.first_cluster < 2)
+        ((self.first_cluster == 0 && self.data_len == 0) || self.first_cluster >= 2)
             && self.general_secondary_flags.allocation_possible()
             && self.name_length > 0
             && self.valid_data_length <= self.data_len
