@@ -98,8 +98,10 @@ impl<O, B: AsRef<BootSector>> ClusterChainReader<O, B> {
             disk,
         })
     }
-    pub fn current(&self) -> u32 {
-        self.chain[(self.offset / self.boot.as_ref().bytes_per_cluster() as u64) as usize]
+    pub fn current(&self) -> Option<u32> {
+        self.chain
+            .get((self.offset / self.boot.as_ref().bytes_per_cluster() as u64) as usize)
+            .copied()
     }
 }
 

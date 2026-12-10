@@ -156,9 +156,7 @@ impl<O: ReadOffset> Root<O> {
         let mut volume_label: Option<Label> = None;
         let mut items: Vec<FsElement<O>> = Vec::new();
 
-        loop {
-            let entry = reader.read()?;
-
+        while let Some(entry) = reader.read()? {
             // unused entries are ignored
             if entry.unused() {
                 continue;
