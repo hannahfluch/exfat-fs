@@ -25,17 +25,20 @@ impl<O: ReadOffset, B: AsRef<BootSector>> DirEntryReader<O, B> {
             return Ok(None);
         }
 
+        // Get current cluster and entry index.
         let Some(cluster) = self.cluster_reader.current() else {
             return Ok(None);
         };
         let index = self.index;
 
+        // Read directory entry.
         let mut entry = [0u8; 32];
 
         if let Err(e) = self.cluster_reader.read_exact(&mut entry) {
             return Err(EntryReaderError::ReadFailed(index, cluster, e));
         }
 
+        // Update entry index
         if self.cluster_reader.current() != Some(cluster) {
             self.index = 0;
         } else {
