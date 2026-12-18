@@ -42,6 +42,8 @@ impl<O: ReadOffset, B: AsRef<BootSector>> DirEntryReader<O, B> {
             self.index += 1;
         }
 
-        DirEntry::try_from(entry).map(Some).map_err(|err| err.into())
+        DirEntry::try_from(entry)
+            .map(Some)
+            .map_err(|err| err.into())
     }
 }

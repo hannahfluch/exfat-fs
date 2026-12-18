@@ -34,16 +34,17 @@ impl ParsedFileEntry {
 
         let stream_extension_entry =
             if let Some(DirEntry::StreamExtension(stream_extension_entry)) = reader.read()? {
-            if !stream_extension_entry.valid()
-                || file_entry.file_attributes.is_directory()
-                    && stream_extension_entry.valid_data_length != stream_extension_entry.data_len
-            {
-                return Err(FileParserError::InvalidStreamExtension);
-            }
-            stream_extension_entry
-        } else {
-            return Err(FileParserError::NoStreamExtension);
-        };
+                if !stream_extension_entry.valid()
+                    || file_entry.file_attributes.is_directory()
+                        && stream_extension_entry.valid_data_length
+                            != stream_extension_entry.data_len
+                {
+                    return Err(FileParserError::InvalidStreamExtension);
+                }
+                stream_extension_entry
+            } else {
+                return Err(FileParserError::NoStreamExtension);
+            };
 
         // read file names
         let name_count = secondary_count - 1;
