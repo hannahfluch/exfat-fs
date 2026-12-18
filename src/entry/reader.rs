@@ -20,9 +20,15 @@ impl<O, B> From<ClusterChainReader<O, B>> for DirEntryReader<O, B> {
 }
 
 impl<O: ReadOffset, B: AsRef<BootSector>> DirEntryReader<O, B> {
-    pub(crate) fn read(&mut self) -> Result<DirEntry, EntryReaderError<O>> {
+    pub(crate) fn read(&mut self) -> Result<Option<DirEntry>, EntryReaderError<O>> {
+        if self.cluster_reader.stream_position() >= self.cluster_reader.data_length() {
+            return Ok(None);
+        }
+
         // Get current cluster and entry index.
-        let cluster = self.cluster_reader.current();
+        let Some(cluster) = self.cluster_reader.current() else {
+            return Ok(None);
+        };
         let index = self.index;
 
         // Read directory entry.
@@ -33,12 +39,14 @@ impl<O: ReadOffset, B: AsRef<BootSector>> DirEntryReader<O, B> {
         }
 
         // Update entry index
-        if self.cluster_reader.current() != cluster {
+        if self.cluster_reader.current() != Some(cluster) {
             self.index = 0;
         } else {
             self.index += 1;
         }
 
-        DirEntry::try_from(entry).map_err(|err| err.into())
+        DirEntry::try_from(entry)
+            .map(Some)
+            .map_err(|err| err.into())
     }
 }

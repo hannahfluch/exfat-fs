@@ -33,21 +33,19 @@ impl ParsedFileEntry {
         }
 
         // parse stream extension entry afterward
-        let stream_extension = reader.read()?;
-
-        let stream_extension_entry = if let DirEntry::StreamExtension(stream_extension_entry) =
-            stream_extension
-        {
-            if !stream_extension_entry.valid()
-                || file_entry.file_attributes.is_directory()
-                    && stream_extension_entry.valid_data_length != stream_extension_entry.data_len
-            {
-                return Err(FileParserError::InvalidStreamExtension);
-            }
-            stream_extension_entry
-        } else {
-            return Err(FileParserError::NoStreamExtension);
-        };
+        let stream_extension_entry =
+            if let Some(DirEntry::StreamExtension(stream_extension_entry)) = reader.read()? {
+                if !stream_extension_entry.valid()
+                    || file_entry.file_attributes.is_directory()
+                        && stream_extension_entry.valid_data_length
+                            != stream_extension_entry.data_len
+                {
+                    return Err(FileParserError::InvalidStreamExtension);
+                }
+                stream_extension_entry
+            } else {
+                return Err(FileParserError::NoStreamExtension);
+            };
 
         // read file names
         let name_count = secondary_count - 1;
@@ -55,8 +53,7 @@ impl ParsedFileEntry {
 
         for _ in 0..name_count {
             // parse file name entry
-            let file_name = reader.read()?;
-            if let DirEntry::FileName(file_name_entry) = file_name {
+            if let Some(DirEntry::FileName(file_name_entry)) = reader.read()? {
                 names.push(file_name_entry);
             } else {
                 return Err(FileParserError::NoFileName);
