@@ -81,15 +81,18 @@ impl Checksum {
 
     /// Updates the checksum according to a boot sector.
     pub(super) fn boot_sector(&mut self, sector: &[u8]) {
-        assert_eq!(sector.len(), self.sector_size_in_bytes as usize);
-        for i in 0..self.sector_size_in_bytes {
+        assert_eq!(sector.len(), size_of::<BootSector>());
+        for (i, &byte) in sector.iter().enumerate() {
             if i == 106 || i == 107 || i == 112 {
                 continue;
             }
 
-            self.inner =
-                (self.inner & 1) * 0x80000000 + (self.inner >> 1) + sector[i as usize] as u32;
+            self.inner = self.inner.rotate_right(1).wrapping_add(byte as u32);
         }
+
+        // The formatter already cleared the padding. Each zero byte only rotates the checksum.
+        let padding = self.sector_size_in_bytes as usize - sector.len();
+        self.inner = self.inner.rotate_right(padding as u32);
     }
 
     /// Updates the checksum according to a set of extended boot sectors.
@@ -321,12 +324,34 @@ fn big_simple() {
 #[cfg(test)]
 #[test]
 fn boot_region() {
+    check_boot_region(512);
+}
+
+#[cfg(test)]
+#[test]
+fn boot_region_1024_byte_sectors() {
+    check_boot_region(1024);
+}
+
+#[cfg(test)]
+#[test]
+fn boot_region_2048_byte_sectors() {
+    check_boot_region(2048);
+}
+
+#[cfg(test)]
+#[test]
+fn boot_region_4096_byte_sectors() {
+    check_boot_region(4096);
+}
+
+#[cfg(test)]
+fn check_boot_region(bytes_per_sector: u16) {
     use super::FormatVolumeOptionsBuilder;
     use crate::disk::SeekFrom;
     use std::io::Read;
 
     let size: u64 = 32 * crate::MB as u64;
-    let bytes_per_sector = 512;
 
     let format_options = FormatVolumeOptionsBuilder::default()
         .pack_bitmap(false)
@@ -341,6 +366,7 @@ fn boot_region() {
     let mut formatter = Exfat::try_from::<std::time::SystemTime>(format_options).unwrap();
 
     let mut f = std::io::Cursor::new(vec![0u8; size as usize]);
+    f.get_mut()[..bytes_per_sector as usize].fill(0xff);
 
     formatter
         .write::<std::time::SystemTime, std::io::Cursor<Vec<u8>>>(&mut f)
@@ -353,6 +379,18 @@ fn boot_region() {
     let mut read_main = vec![0u8; 8];
     f.seek(SeekFrom::Start(offset_main_checksum_bytes)).unwrap();
     f.read_exact(&mut read_main).unwrap();
+
+    // Recompute the checksum from all eleven sectors, including the boot sector padding.
+    let mut expected = 0u32;
+    for (i, &byte) in f.get_ref()[..offset_main_checksum_bytes as usize]
+        .iter()
+        .enumerate()
+    {
+        if !matches!(i, 106 | 107 | 112) {
+            expected = expected.rotate_right(1).wrapping_add(byte as u32);
+        }
+    }
+    assert_eq!(&read_main[..4], &expected.to_le_bytes());
 
     let mut read_backup = vec![0u8; 8];
 
