@@ -116,9 +116,9 @@ impl Exfat {
         let number_of_fats = 1u8;
         let volume_flags = VolumeFlags::empty();
 
-        // transform partition_offset to be measured by sectors
+        // Convert the partition offset from sectors to bytes for alignment.
         let partition_offset =
-            format_options.partition_offset / format_options.bytes_per_sector as u64;
+            format_options.partition_offset * format_options.bytes_per_sector as u64;
 
         if !bytes_per_cluster.is_power_of_two()
             || !(format_options.bytes_per_sector as u32..=MAX_CLUSTER_SIZE)
@@ -396,6 +396,45 @@ impl Exfat {
         device.write_all(&root.bytes())?;
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn format_with_partition_offset() {
+    use crate::disk::ReadOffset;
+    use crate::root::Root;
+    use std::io::{Cursor, Read};
+    use std::time::SystemTime;
+
+    #[derive(Debug)]
+    struct Image(Vec<u8>);
+
+    impl ReadOffset for Image {
+        type Err = std::io::Error;
+
+        fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+            let mut cursor = Cursor::new(&self.0);
+            cursor.set_position(offset);
+            cursor.read(buf)
+        }
+    }
+
+    let size = 32 * MB as u64;
+    // The image contains just the partition, starting 1 MiB into the disk.
+    let format_options = FormatVolumeOptionsBuilder::default()
+        .pack_bitmap(false)
+        .partition_offset(2048)
+        .dev_size(size)
+        .bytes_per_sector(512)
+        .build()
+        .unwrap();
+
+    let mut formatter = Exfat::try_from::<SystemTime>(format_options).unwrap();
+    let mut f = Cursor::new(vec![0u8; size as usize]);
+    formatter.write::<SystemTime, _>(&mut f).unwrap();
+
+    let mut root = Root::open(Image(f.into_inner())).unwrap();
+    assert!(root.items().is_empty());
 }
 
 #[cfg(test)]
