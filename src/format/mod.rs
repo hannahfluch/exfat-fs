@@ -243,6 +243,11 @@ impl Exfat {
         let first_cluster_of_root_directory =
             uptable_start_cluster + cluster_length / bytes_per_cluster;
 
+        // The root needs one full cluster after the bitmap and upcase table.
+        if first_cluster_of_root_directory - FIRST_USABLE_CLUSTER_INDEX >= cluster_count {
+            return Err(ExfatFormatError::InvalidSize(size));
+        }
+
         let file_system_revision = FileSystemRevision::default();
         let volume_serial_number =
             VolumeSerialNumber::try_new::<T>().map_err(|err| ExfatFormatError::NoSerial(err))?;
@@ -395,6 +400,42 @@ impl Exfat {
         device.seek(SeekFrom::Start(self.root_offset_bytes as u64))?;
         device.write_all(&root.bytes())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn minimum_metadata_size() {
+    use std::io::Cursor;
+    use std::time::SystemTime;
+
+    // At 2 MiB, the upcase table needs two clusters and the root needs one.
+    // An unpacked bitmap takes one additional cluster after the alignment boundary.
+    for (pack_bitmap, clusters) in [(true, 3), (false, 4)] {
+        let minimum = 2 * MB as u64 + clusters * 4096u64;
+        let formatter = |size| {
+            let options = FormatVolumeOptionsBuilder::default()
+                .pack_bitmap(pack_bitmap)
+                .dev_size(size)
+                .bytes_per_sector(512)
+                .build()
+                .unwrap();
+            Exfat::try_from::<SystemTime>(options)
+        };
+
+        for size in [2 * MB as u64 + 512, minimum - 512] {
+            assert!(matches!(
+                formatter(size),
+                Err(ExfatFormatError::InvalidSize(n)) if n == size
+            ));
+        }
+
+        let mut f = Cursor::new(vec![0u8; minimum as usize]);
+        formatter(minimum)
+            .unwrap()
+            .write::<SystemTime, _>(&mut f)
+            .unwrap();
+        assert_eq!(f.get_ref().len(), minimum as usize);
     }
 }
 
